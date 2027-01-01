@@ -41,17 +41,30 @@
     pointerReadout.textContent = `Pointer: ${Math.round(pointer.x)}, ${Math.round(pointer.y)}`;
   }
 
+  function moveStylusTo(nextNx, nextNy) {
+    const cx = Math.max(0.04, Math.min(0.96, nextNx));
+    const cy = Math.max(0.04, Math.min(0.96, nextNy));
+    if (!isWallBlocked(cx, cy)) {
+      state.nx = cx;
+      state.ny = cy;
+      return true;
+    }
+    return false;
+  }
+
   function applyPointerToStylus(lx, ly) {
     if (state.mode !== "playing") return;
     if (lx < PAD.x - 16 || lx > PAD.x + PAD.w + 16 || ly < PAD.y - 16 || ly > PAD.y + PAD.h + 16) {
       return;
     }
-    const nextNx = Math.max(0.04, Math.min(0.96, (lx - PAD.x) / PAD.w));
-    const nextNy = Math.max(0.04, Math.min(0.96, (ly - PAD.y) / PAD.h));
-    if (!isWallBlocked(nextNx, nextNy)) {
-      state.nx = nextNx;
-      state.ny = nextNy;
-    }
+    moveStylusTo((lx - PAD.x) / PAD.w, (ly - PAD.y) / PAD.h);
+  }
+
+  function clearHeldInput() {
+    keys.clear();
+    pointer.down = false;
+    pointer.inside = false;
+    updatePointerReadout();
   }
 
   function isWallBlocked(nx, ny) {
@@ -290,13 +303,10 @@
     if (dx !== 0 || dy !== 0) {
       const len = Math.hypot(dx, dy);
       const speed = 0.56;
-      const nextNx = Math.max(0.04, Math.min(0.96, state.nx + (dx / len) * speed * dt));
-      const nextNy = Math.max(0.04, Math.min(0.96, state.ny + (dy / len) * speed * dt));
-
-      if (!isWallBlocked(nextNx, nextNy)) {
-        state.nx = nextNx;
-        state.ny = nextNy;
-      }
+      moveStylusTo(
+        state.nx + (dx / len) * speed * dt,
+        state.ny + (dy / len) * speed * dt
+      );
     }
 
     const { wx, wy } = getStylusPositions();
@@ -818,6 +828,11 @@
 
   window.addEventListener("keyup", (e) => {
     keys.delete(e.code);
+  });
+
+  window.addEventListener("blur", clearHeldInput);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearHeldInput();
   });
 
   startBtn.addEventListener("click", startGame);
