@@ -193,6 +193,39 @@ body {
 .c-amber { color: var(--amber); font-weight: 600; }
 .c-cyan { color: var(--cyan); font-weight: 600; }
 
+.level-select {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.level-btn {
+  appearance: none;
+  border: 1px solid rgba(224, 179, 107, 0.45);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(224, 179, 107, 0.14);
+  cursor: pointer;
+}
+
+.level-btn.active {
+  background: rgba(45, 226, 230, 0.22);
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.level-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.04);
+}
+
 .overlay-actions {
   display: flex;
   justify-content: center;

@@ -9,6 +9,7 @@
   const nextBtn = document.getElementById("nextBtn");
   const muteBtn = document.getElementById("muteBtn");
   const retryBtn = document.getElementById("retryBtn");
+  const levelBtns = Array.from(document.querySelectorAll(".level-btn"));
   const pointerReadout = document.getElementById("pointer-readout");
 
   const hudChamber = document.getElementById("hud-chamber");
@@ -198,6 +199,7 @@
   let state = {
     mode: "title", // title | playing | chamber_clear | gameover
     chamber: 1,
+    unlockedChamber: 1,
     score: 0,
     integrity: 3,
     phaseIndex: 0,
@@ -353,6 +355,34 @@
     syncHud();
   }
 
+  function syncLevelButtons() {
+    levelBtns.forEach((btn) => {
+      const lvl = Number(btn.dataset.level);
+      const label = getChamberConstraints(lvl).label;
+      const unlocked = lvl <= state.unlockedChamber;
+      btn.disabled = !unlocked;
+      btn.textContent = unlocked ? `L${lvl} ${label}` : `🔒 L${lvl} ${label}`;
+      btn.classList.toggle("active", unlocked && lvl === state.chamber);
+    });
+  }
+
+  function startChamber(lvl) {
+    if (lvl > state.unlockedChamber) return;
+    ensureAudio();
+    clearHeldInput();
+    state.mode = "playing";
+    state.chamber = lvl;
+    state.integrity = 3;
+    state.hitFlash = 0;
+    state.blockedFlash = 0;
+    state.clearTimer = 0;
+    makeChamber(lvl);
+    if (nextBtn) nextBtn.classList.add("hidden");
+    overlay.classList.remove("visible");
+    syncHud();
+    syncLevelButtons();
+  }
+
   function syncHud() {
     const phase = PHASES[state.phaseIndex];
     const tracedCount = state.nodes.filter((n) => n.traced).length;
@@ -490,12 +520,14 @@
         startBtn.textContent = "Play Again";
         if (nextBtn) nextBtn.classList.add("hidden");
       } else {
+        state.unlockedChamber = Math.max(state.unlockedChamber, state.chamber + 1);
         const nextDiff = getChamberConstraints(state.chamber + 1).label;
         overlayTitle.textContent = `Chamber ${state.chamber} Traced!`;
-        overlayText.textContent = `Time: ${state.runTime.toFixed(1)}s · Score: ${state.score}. Ready for Chamber ${state.chamber + 1} (${nextDiff})?`;
+        overlayText.textContent = `Time: ${state.runTime.toFixed(1)}s · Score: ${state.score}. Level ${state.chamber + 1} (${nextDiff}) unlocked!`;
         startBtn.textContent = "Replay Chamber 1";
         if (nextBtn) nextBtn.classList.remove("hidden");
       }
+      syncLevelButtons();
       overlay.classList.add("visible");
       syncHud();
       return;
@@ -1076,6 +1108,9 @@
   if (retryBtn) {
     retryBtn.addEventListener("click", retryCurrentChamber);
   }
+  levelBtns.forEach((btn) => {
+    btn.addEventListener("click", () => startChamber(Number(btn.dataset.level)));
+  });
 
   canvas.addEventListener("pointerdown", (e) => {
     const pt = toLogicalPoint(e.clientX, e.clientY);
@@ -1104,6 +1139,7 @@
   });
 
   makeChamber(1);
+  syncLevelButtons();
   syncHud();
   requestAnimationFrame(loop);
 })();
