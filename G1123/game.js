@@ -388,8 +388,11 @@
       }
     }
 
-    // Chamber cleared? Show explicit Next Chamber button
-    if (state.nodes.length > 0 && state.nodes.every((n) => n.traced)) {
+    // Chamber cleared? Require every node completed and guard single result
+    const allNodesCompleted =
+      state.nodes.length > 0 &&
+      state.nodes.every((n) => n.traced === true && n.state === "completed");
+    if (state.mode === "playing" && allNodesCompleted) {
       state.score += 250 * state.chamber;
       state.mode = "chamber_clear";
       clearHeldInput();
@@ -400,6 +403,7 @@
       if (nextBtn) nextBtn.classList.remove("hidden");
       overlay.classList.add("visible");
       syncHud();
+      return;
     }
 
     // Update resonant crystal shards
@@ -418,12 +422,15 @@
         spawnBurst(wx, wy, "#ff4d6d", 16);
         syncHud();
 
-        if (state.integrity <= 0) {
+        if (state.integrity <= 0 && state.mode === "playing") {
           state.mode = "gameover";
+          clearHeldInput();
           overlayTitle.textContent = "Resonance Shattered";
-          overlayText.textContent = `Chamber ${state.chamber} reached · Final Score: ${state.score}. Try again to trace deeper geode hollows.`;
+          overlayText.textContent = `Integrity depleted by a resonant crystal shard in Chamber ${state.chamber} · Final Score: ${state.score}.`;
           startBtn.textContent = "Restart Expedition";
+          if (nextBtn) nextBtn.classList.add("hidden");
           overlay.classList.add("visible");
+          break;
         }
       }
     }
