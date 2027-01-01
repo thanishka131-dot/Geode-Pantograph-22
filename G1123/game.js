@@ -104,12 +104,22 @@
 
   function getChamberConstraints(chamberNum) {
     if (chamberNum <= 1) {
-      return { barriersEnabled: false, shardsEnabled: false, phaseDuration: PHASE_DURATION };
+      return {
+        barriersEnabled: false,
+        shardsEnabled: false,
+        phaseDuration: PHASE_DURATION,
+        shardCount: 0,
+        shardSpeed: 0,
+        recoveryWindow: 1.0,
+      };
     }
     return {
       barriersEnabled: true,
       shardsEnabled: true,
       phaseDuration: Math.max(2.8, PHASE_DURATION - (chamberNum - 2) * 0.35),
+      shardCount: Math.min(1 + chamberNum, 6),
+      shardSpeed: 54 + chamberNum * 10,
+      recoveryWindow: 1.3,
     };
   }
 
@@ -211,12 +221,11 @@
     if (!constraints.shardsEnabled) {
       state.shards = [];
     } else {
-      const shardCount = Math.min(1 + chamberNum, 6);
-      state.shards = Array.from({ length: shardCount }, (_, i) => ({
+      state.shards = Array.from({ length: constraints.shardCount }, (_, i) => ({
         x: WALL.x + 80 + ((i * 117) % (WALL.w - 160)),
         y: WALL.y + 60 + ((i * 93) % (WALL.h - 120)),
-        vx: (i % 2 === 0 ? 1 : -1) * (58 + chamberNum * 12),
-        vy: (i % 3 === 0 ? 1 : -1) * (46 + chamberNum * 9),
+        vx: (i % 2 === 0 ? 1 : -1) * constraints.shardSpeed,
+        vy: (i % 3 === 0 ? 1 : -1) * Math.round(constraints.shardSpeed * 0.8),
         r: 12,
         spin: i * 1.1,
       }));
@@ -402,9 +411,9 @@
       if (s.x - s.r < WALL.x || s.x + s.r > WALL.x + WALL.w) s.vx *= -1;
       if (s.y - s.r < WALL.y || s.y + s.r > WALL.y + WALL.h) s.vy *= -1;
 
-      if (state.invulnTimer <= 0 && Math.hypot(wx - s.x, wy - s.y) < s.r + 10) {
+      if (state.invulnTimer <= 0 && Math.hypot(wx - s.x, wy - s.y) < s.r + WALL_STYLUS_RADIUS) {
         state.integrity -= 1;
-        state.invulnTimer = 1.3;
+        state.invulnTimer = state.constraints ? state.constraints.recoveryWindow : 1.3;
         state.hitFlash = 0.35;
         spawnBurst(wx, wy, "#ff4d6d", 16);
         syncHud();
