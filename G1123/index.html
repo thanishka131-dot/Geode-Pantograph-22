@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1123 — Geode Pantograph</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="hud">
+      <div class="hud-group">
+        <span class="badge">G1123</span>
+        <h1>Geode Pantograph</h1>
+      </div>
+      <div class="hud-stats">
+        <div class="stat">
+          <span class="label">Chamber</span>
+          <span id="hud-chamber" class="value">1</span>
+        </div>
+        <div class="stat">
+          <span class="label">Phase</span>
+          <span id="hud-phase" class="value phase-pill phase-red">RED</span>
+        </div>
+        <div class="stat">
+          <span class="label">Trace</span>
+          <span id="hud-trace" class="value">0%</span>
+        </div>
+        <div class="stat">
+          <span class="label">Integrity</span>
+          <span id="hud-integrity" class="value">3</span>
+        </div>
+        <div class="stat">
+          <span class="label">Score</span>
+          <span id="hud-score" class="value">0</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage">
+      <canvas id="gameCanvas" width="960" height="540" aria-label="Geode Pantograph game canvas"></canvas>
+
+      <div id="overlay" class="overlay visible">
+        <div class="panel">
+          <p class="eyebrow">Crystalline Hollows · Blueprint Adventure</p>
+          <h2 id="overlay-title">Geode Pantograph</h2>
+          <p id="overlay-text">
+            Move your stylus inside the <strong>Miniature Blueprint</strong> with
+            <strong>WASD / Arrow keys</strong> to drive the linked pantograph arm across
+            the <strong>Giant Geode Wall</strong>. Trace every quartz node while barriers
+            cycle through <span class="c-red">Red</span>, <span class="c-amber">Amber</span>,
+            and <span class="c-cyan">Cyan</span> phases. Avoid resonant crystal shards.
+          </p>
+          <button id="startBtn" type="button">Start Expedition</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>Move: <kbd>WASD</kbd> / <kbd>Arrows</kbd></span>
+      <span>Match your wall stylus to the active phase &amp; trace all blueprint nodes</span>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

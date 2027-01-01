@@ -1,0 +1,670 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayText = document.getElementById("overlay-text");
+  const startBtn = document.getElementById("startBtn");
+
+  const hudChamber = document.getElementById("hud-chamber");
+  const hudPhase = document.getElementById("hud-phase");
+  const hudTrace = document.getElementById("hud-trace");
+  const hudIntegrity = document.getElementById("hud-integrity");
+  const hudScore = document.getElementById("hud-score");
+
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const PHASES = [
+    { key: "red", label: "RED", color: "#ff4d6d", glow: "rgba(255, 77, 109, 0.35)" },
+    { key: "amber", label: "AMBER", color: "#ffb703", glow: "rgba(255, 183, 3, 0.35)" },
+    { key: "cyan", label: "CYAN", color: "#2de2e6", glow: "rgba(45, 226, 230, 0.35)" },
+  ];
+
+  // Miniature blueprint pad (left) and giant geode wall (right)
+  const PAD = { x: 74, y: 158, w: 184, h: 184 };
+  const WALL = { x: 400, y: 66, w: 486, h: 386 };
+  const ANCHOR = { x: 32, y: 458 };
+  const SCALE_X = WALL.w / PAD.w;
+  const SCALE_Y = WALL.h / PAD.h;
+
+  const PHASE_DURATION = 4.2;
+
+  const keys = new Set();
+
+  // Decorative background quartz facets
+  const facets = Array.from({ length: 18 }, (_, i) => ({
+    x: (i * 137) % W,
+    y: (i * 89) % H,
+    r: 36 + ((i * 29) % 72),
+    rot: (i * 0.7) % Math.PI,
+    alpha: 0.03 + (i % 4) * 0.015,
+  }));
+
+  let state = {
+    mode: "title", // title | playing | chamber_clear | gameover
+    chamber: 1,
+    score: 0,
+    integrity: 3,
+    phaseIndex: 0,
+    phaseTimer: 0,
+    invulnTimer: 0,
+    hitFlash: 0,
+    clearTimer: 0,
+    elapsed: 0,
+    // Player stylus in normalized [0..1] blueprint space
+    nx: 0.18,
+    ny: 0.5,
+    nodes: [],
+    barriers: [],
+    shards: [],
+    particles: [],
+  };
+
+  function makeChamber(chamberNum) {
+    const patternIndex = (chamberNum - 1) % 3;
+    let pts;
+    if (patternIndex === 0) {
+      pts = [
+        [0.2, 0.75],
+        [0.5, 0.2],
+        [0.8, 0.75],
+        [0.5, 0.52],
+      ];
+    } else if (patternIndex === 1) {
+      pts = [
+        [0.2, 0.22],
+        [0.8, 0.22],
+        [0.8, 0.78],
+        [0.2, 0.78],
+        [0.5, 0.5],
+      ];
+    } else {
+      pts = [
+        [0.16, 0.5],
+        [0.38, 0.18],
+        [0.65, 0.28],
+        [0.84, 0.5],
+        [0.62, 0.8],
+        [0.34, 0.74],
+      ];
+    }
+
+    state.nodes = pts.map(([u, v], i) => ({
+      u,
+      v,
+      traced: false,
+      phaseKey: PHASES[i % PHASES.length].key,
+    }));
+
+    // Color-coded phase barriers across the giant wall
+    state.barriers = [
+      { x: 0.34, y: 0.08, w: 0.035, h: 0.84, phaseKey: "red" },
+      { x: 0.64, y: 0.08, w: 0.035, h: 0.84, phaseKey: "amber" },
+      { x: 0.12, y: 0.48, w: 0.76, h: 0.04, phaseKey: "cyan" },
+    ];
+
+    // Resonant crystal shards
+    const shardCount = Math.min(2 + chamberNum, 6);
+    state.shards = Array.from({ length: shardCount }, (_, i) => ({
+      x: WALL.x + 80 + ((i * 117) % (WALL.w - 160)),
+      y: WALL.y + 60 + ((i * 93) % (WALL.h - 120)),
+      vx: (i % 2 === 0 ? 1 : -1) * (58 + chamberNum * 12),
+      vy: (i % 3 === 0 ? 1 : -1) * (46 + chamberNum * 9),
+      r: 12,
+      spin: i * 1.1,
+    }));
+
+    state.nx = 0.15;
+    state.ny = 0.5;
+    state.phaseIndex = 0;
+    state.phaseTimer = 0;
+    state.invulnTimer = 1.0;
+    state.particles = [];
+  }
+
+  function startGame() {
+    state.mode = "playing";
+    state.chamber = 1;
+    state.score = 0;
+    state.integrity = 3;
+    state.hitFlash = 0;
+    state.clearTimer = 0;
+    makeChamber(1);
+    overlay.classList.remove("visible");
+    syncHud();
+  }
+
+  function syncHud() {
+    const phase = PHASES[state.phaseIndex];
+    const tracedCount = state.nodes.filter((n) => n.traced).length;
+    const pct = state.nodes.length ? Math.round((tracedCount / state.nodes.length) * 100) : 0;
+
+    hudChamber.textContent = String(state.chamber);
+    hudPhase.textContent = phase.label;
+    hudPhase.className = `value phase-pill phase-${phase.key}`;
+    hudTrace.textContent = `${pct}%`;
+    hudIntegrity.textContent = String(state.integrity);
+    hudScore.textContent = String(state.score);
+  }
+
+  function spawnBurst(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 45 + Math.random() * 120;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 0.45 + Math.random() * 0.25,
+        maxLife: 0.7,
+        color,
+      });
+    }
+  }
+
+  function getStylusPositions() {
+    const px = PAD.x + state.nx * PAD.w;
+    const py = PAD.y + state.ny * PAD.h;
+    const wx = WALL.x + state.nx * WALL.w;
+    const wy = WALL.y + state.ny * WALL.h;
+    return { px, py, wx, wy };
+  }
+
+  function rectContains(rx, ry, rw, rh, cx, cy, cr = 0) {
+    return cx + cr > rx && cx - cr < rx + rw && cy + cr > ry && cy - cr < ry + rh;
+  }
+
+  function update(dt) {
+    state.elapsed += dt;
+
+    if (state.mode !== "playing") {
+      if (state.mode === "chamber_clear") {
+        state.clearTimer -= dt;
+        if (state.clearTimer <= 0) {
+          state.chamber += 1;
+          state.mode = "playing";
+          makeChamber(state.chamber);
+          syncHud();
+        }
+      }
+      updateParticles(dt);
+      return;
+    }
+
+    // Phase cycle
+    state.phaseTimer += dt;
+    if (state.phaseTimer >= PHASE_DURATION) {
+      state.phaseTimer -= PHASE_DURATION;
+      state.phaseIndex = (state.phaseIndex + 1) % PHASES.length;
+      syncHud();
+    }
+
+    if (state.invulnTimer > 0) state.invulnTimer -= dt;
+    if (state.hitFlash > 0) state.hitFlash -= dt;
+
+    // Input movement in miniature blueprint space
+    let dx = 0;
+    let dy = 0;
+    if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
+    if (keys.has("ArrowRight") || keys.has("KeyD")) dx += 1;
+    if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
+    if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
+
+    if (dx !== 0 || dy !== 0) {
+      const len = Math.hypot(dx, dy);
+      const speed = 0.56;
+      const nextNx = Math.max(0.04, Math.min(0.96, state.nx + (dx / len) * speed * dt));
+      const nextNy = Math.max(0.04, Math.min(0.96, state.ny + (dy / len) * speed * dt));
+
+      // Check active phase barriers on the giant wall
+      const activePhaseKey = PHASES[state.phaseIndex].key;
+      const tryWx = WALL.x + nextNx * WALL.w;
+      const tryWy = WALL.y + nextNy * WALL.h;
+      let blocked = false;
+
+      for (const b of state.barriers) {
+        if (b.phaseKey === activePhaseKey) continue; // matching phase lets you pass!
+        const bx = WALL.x + b.x * WALL.w;
+        const by = WALL.y + b.y * WALL.h;
+        const bw = b.w * WALL.w;
+        const bh = b.h * WALL.h;
+        if (rectContains(bx, by, bw, bh, tryWx, tryWy, 9)) {
+          blocked = true;
+          break;
+        }
+      }
+
+      if (!blocked) {
+        state.nx = nextNx;
+        state.ny = nextNy;
+      }
+    }
+
+    const { wx, wy } = getStylusPositions();
+
+    // Check node tracing
+    for (const node of state.nodes) {
+      if (node.traced) continue;
+      const tx = WALL.x + node.u * WALL.w;
+      const ty = WALL.y + node.v * WALL.h;
+      if (Math.hypot(wx - tx, wy - ty) < 24) {
+        node.traced = true;
+        state.score += 100;
+        spawnBurst(tx, ty, "#2de2e6", 14);
+        syncHud();
+      }
+    }
+
+    // Chamber cleared?
+    if (state.nodes.length > 0 && state.nodes.every((n) => n.traced)) {
+      state.score += 250 * state.chamber;
+      state.mode = "chamber_clear";
+      state.clearTimer = 1.25;
+      spawnBurst(wx, wy, "#ffb703", 24);
+      syncHud();
+    }
+
+    // Update resonant crystal shards
+    for (const s of state.shards) {
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.spin += 2.2 * dt;
+
+      if (s.x - s.r < WALL.x || s.x + s.r > WALL.x + WALL.w) s.vx *= -1;
+      if (s.y - s.r < WALL.y || s.y + s.r > WALL.y + WALL.h) s.vy *= -1;
+
+      if (state.invulnTimer <= 0 && Math.hypot(wx - s.x, wy - s.y) < s.r + 10) {
+        state.integrity -= 1;
+        state.invulnTimer = 1.3;
+        state.hitFlash = 0.35;
+        spawnBurst(wx, wy, "#ff4d6d", 16);
+        syncHud();
+
+        if (state.integrity <= 0) {
+          state.mode = "gameover";
+          overlayTitle.textContent = "Resonance Shattered";
+          overlayText.textContent = `Chamber ${state.chamber} reached · Final Score: ${state.score}. Try again to trace deeper geode hollows.`;
+          startBtn.textContent = "Restart Expedition";
+          overlay.classList.add("visible");
+        }
+      }
+    }
+
+    updateParticles(dt);
+  }
+
+  function updateParticles(dt) {
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+  }
+
+  function drawBackground() {
+    ctx.clearRect(0, 0, W, H);
+
+    const grad = ctx.createRadialGradient(W * 0.62, H * 0.45, 40, W * 0.5, H * 0.5, W * 0.72);
+    grad.addColorStop(0, "#1c1338");
+    grad.addColorStop(0.55, "#110c24");
+    grad.addColorStop(1, "#080612");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Quartz facets
+    for (const f of facets) {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.rot + state.elapsed * 0.015);
+      ctx.fillStyle = `rgba(142, 114, 255, ${f.alpha})`;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6;
+        const rx = Math.cos(a) * f.r;
+        const ry = Math.sin(a) * f.r * 0.72;
+        if (i === 0) ctx.moveTo(rx, ry);
+        else ctx.lineTo(rx, ry);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (state.hitFlash > 0) {
+      ctx.fillStyle = `rgba(255, 77, 109, ${state.hitFlash * 0.45})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function drawPadAndWall() {
+    // Miniature blueprint pad
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 13, 36, 0.9)";
+    ctx.strokeStyle = "rgba(224, 179, 107, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(PAD.x, PAD.y, PAD.w, PAD.h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle grid inside pad
+    ctx.strokeStyle = "rgba(157, 163, 199, 0.12)";
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      const gx = PAD.x + (PAD.w * i) / 4;
+      const gy = PAD.y + (PAD.h * i) / 4;
+      ctx.beginPath();
+      ctx.moveTo(gx, PAD.y);
+      ctx.lineTo(gx, PAD.y + PAD.h);
+      ctx.moveTo(PAD.x, gy);
+      ctx.lineTo(PAD.x + PAD.w, gy);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#e0b36b";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.fillText("MINIATURE BLUEPRINT", PAD.x, PAD.y - 10);
+
+    // Giant geode wall
+    ctx.fillStyle = "rgba(16, 11, 32, 0.9)";
+    ctx.strokeStyle = "rgba(120, 104, 196, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(WALL.x, WALL.y, WALL.w, WALL.h, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Grid on wall
+    ctx.strokeStyle = "rgba(157, 163, 199, 0.08)";
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 6; i++) {
+      const gx = WALL.x + (WALL.w * i) / 6;
+      ctx.beginPath();
+      ctx.moveTo(gx, WALL.y);
+      ctx.lineTo(gx, WALL.y + WALL.h);
+      ctx.stroke();
+    }
+    for (let i = 1; i < 5; i++) {
+      const gy = WALL.y + (WALL.h * i) / 5;
+      ctx.beginPath();
+      ctx.moveTo(WALL.x, gy);
+      ctx.lineTo(WALL.x + WALL.w, gy);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#9da3c7";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.fillText(`GIANT GEODE WALL  (SCALE ${SCALE_X.toFixed(1)}× / ${SCALE_Y.toFixed(1)}×)`, WALL.x, WALL.y - 10);
+    ctx.restore();
+  }
+
+  function drawPhaseBar() {
+    const phase = PHASES[state.phaseIndex];
+    const progress = 1 - Math.min(1, state.phaseTimer / PHASE_DURATION);
+    const x = WALL.x;
+    const y = WALL.y + WALL.h + 16;
+    const w = WALL.w;
+    const h = 10;
+
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 5);
+    ctx.fill();
+
+    ctx.fillStyle = phase.color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w * progress, h, 5);
+    ctx.fill();
+
+    ctx.fillStyle = "#9da3c7";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.fillText(`ACTIVE PHASE: ${phase.label} — matching barriers open`, x, y + 26);
+  }
+
+  function drawBlueprintNodes() {
+    // Connecting path lines on both pad and wall
+    if (state.nodes.length > 1) {
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = "rgba(224, 179, 107, 0.35)";
+      ctx.lineWidth = 2;
+
+      ctx.beginPath();
+      state.nodes.forEach((n, i) => {
+        const x = PAD.x + n.u * PAD.w;
+        const y = PAD.y + n.v * PAD.h;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      ctx.beginPath();
+      state.nodes.forEach((n, i) => {
+        const x = WALL.x + n.u * WALL.w;
+        const y = WALL.y + n.v * WALL.h;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const n of state.nodes) {
+      const px = PAD.x + n.u * PAD.w;
+      const py = PAD.y + n.v * PAD.h;
+      const wx = WALL.x + n.u * WALL.w;
+      const wy = WALL.y + n.v * WALL.h;
+
+      // Miniature dot
+      ctx.fillStyle = n.traced ? "#2de2e6" : "#e0b36b";
+      ctx.beginPath();
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Giant wall node
+      ctx.save();
+      if (!n.traced) {
+        const pulse = 1 + Math.sin(state.elapsed * 5) * 0.14;
+        ctx.strokeStyle = "rgba(224, 179, 107, 0.65)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(wx, wy, 18 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = n.traced ? "#2de2e6" : "#e0b36b";
+      ctx.beginPath();
+      ctx.arc(wx, wy, n.traced ? 9 : 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawBarriers() {
+    const activePhaseKey = PHASES[state.phaseIndex].key;
+
+    for (const b of state.barriers) {
+      const phase = PHASES.find((p) => p.key === b.phaseKey);
+      const isOpen = b.phaseKey === activePhaseKey;
+      const bx = WALL.x + b.x * WALL.w;
+      const by = WALL.y + b.y * WALL.h;
+      const bw = b.w * WALL.w;
+      const bh = b.h * WALL.h;
+
+      ctx.save();
+      if (isOpen) {
+        ctx.globalAlpha = 0.2;
+        ctx.strokeStyle = phase.color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.strokeRect(bx, by, bw, bh);
+      } else {
+        ctx.fillStyle = phase.color;
+        ctx.globalAlpha = 0.72;
+        ctx.shadowColor = phase.color;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 6);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawShards() {
+    for (const s of state.shards) {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.spin);
+      ctx.fillStyle = "#ff4d6d";
+      ctx.shadowColor = "rgba(255, 77, 109, 0.75)";
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(0, -s.r);
+      ctx.lineTo(s.r * 0.75, 0);
+      ctx.lineTo(0, s.r);
+      ctx.lineTo(-s.r * 0.75, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawPantograph() {
+    const { px, py, wx, wy } = getStylusPositions();
+    const midX = (ANCHOR.x + wx) * 0.42;
+    const midY = (ANCHOR.y + py) * 0.56;
+    const kneeX = (px + wx) * 0.5;
+    const kneeY = Math.min(py, wy) - 56;
+
+    ctx.save();
+    // Brass pantograph linkage arms
+    ctx.strokeStyle = "#d9a959";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    ctx.beginPath();
+    ctx.moveTo(ANCHOR.x, ANCHOR.y);
+    ctx.lineTo(midX, midY);
+    ctx.lineTo(px, py);
+    ctx.lineTo(kneeX, kneeY);
+    ctx.lineTo(wx, wy);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(243, 206, 133, 0.5)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(midX, midY);
+    ctx.lineTo(wx, wy);
+    ctx.stroke();
+
+    // Pivot joints
+    for (const [jx, jy] of [
+      [ANCHOR.x, ANCHOR.y],
+      [midX, midY],
+      [kneeX, kneeY],
+    ]) {
+      ctx.fillStyle = "#151026";
+      ctx.strokeStyle = "#f3ce85";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(jx, jy, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Miniature stylus
+    ctx.fillStyle = "#eef1ff";
+    ctx.beginPath();
+    ctx.arc(px, py, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Giant wall stylus
+    const activePhase = PHASES[state.phaseIndex];
+    const blink = state.invulnTimer > 0 && Math.floor(state.elapsed * 16) % 2 === 0;
+    if (!blink) {
+      ctx.fillStyle = "#eef1ff";
+      ctx.strokeStyle = activePhase.color;
+      ctx.lineWidth = 3;
+      ctx.shadowColor = activePhase.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(wx, wy, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    for (const p of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawChamberClearBanner() {
+    if (state.mode !== "chamber_clear") return;
+    ctx.save();
+    ctx.fillStyle = "rgba(12, 9, 22, 0.72)";
+    ctx.fillRect(WALL.x, WALL.y + WALL.h * 0.36, WALL.w, 84);
+    ctx.fillStyle = "#f3ce85";
+    ctx.font = "700 28px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`Chamber ${state.chamber} Traced!`, WALL.x + WALL.w / 2, WALL.y + WALL.h * 0.36 + 52);
+    ctx.restore();
+  }
+
+  function render() {
+    drawBackground();
+    drawPadAndWall();
+    drawBarriers();
+    drawBlueprintNodes();
+    drawShards();
+    drawPantograph();
+    drawParticles();
+    drawPhaseBar();
+    drawChamberClearBanner();
+  }
+
+  let lastTime = 0;
+  function loop(timestamp) {
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0);
+    lastTime = timestamp;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault();
+    }
+    keys.add(e.code);
+    if ((e.code === "Enter" || e.code === "Space") && state.mode !== "playing" && state.mode !== "chamber_clear") {
+      startGame();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  startBtn.addEventListener("click", startGame);
+
+  makeChamber(1);
+  syncHud();
+  requestAnimationFrame(loop);
+})();
