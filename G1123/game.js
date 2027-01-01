@@ -97,6 +97,7 @@
   const SCALE_X = WALL.w / PAD.w;
   const SCALE_Y = WALL.h / PAD.h;
 
+  const WALL_STYLUS_RADIUS = 10;
   const PHASE_DURATION = 4.2;
 
   const keys = new Set();
@@ -322,25 +323,26 @@
       }
     }
 
-    // Check node selection & tracing (measure deviation at wall checkpoint)
-    const nextTarget = state.nodes.find((n) => !n.traced) || null;
+    // Check node selection & tracing (sprite-bound contact + no double credit)
+    const nextTarget = state.nodes.find((n) => !n.traced && n.state !== "completed") || null;
     for (const node of state.nodes) {
-      if (node.traced) {
+      if (node.traced || node.state === "completed") {
         node.state = "completed";
         continue;
       }
       const tx = WALL.x + node.u * WALL.w;
       const ty = WALL.y + node.v * WALL.h;
       const dist = Math.hypot(wx - tx, wy - ty);
+      const contactRadius = node.radius + WALL_STYLUS_RADIUS;
       node.state = node === nextTarget || dist < 48 ? "selected" : "idle";
 
-      if (dist < 24) {
+      if (dist <= contactRadius && !node.traced) {
         node.traced = true;
         node.state = "completed";
         node.deviation = Math.round(dist);
         state.lastDeviation = node.deviation;
         state.firstHintDone = true;
-        state.score += 100 + Math.max(0, 24 - node.deviation) * 2;
+        state.score += 100 + Math.max(0, Math.round(contactRadius) - node.deviation) * 2;
         spawnBurst(tx, ty, "#2de2e6", 14);
         syncHud();
       }
