@@ -882,6 +882,10 @@
       e.preventDefault();
     }
     keys.add(e.code);
+    if (e.code === "KeyR") {
+      startGame();
+      return;
+    }
     if ((e.code === "Enter" || e.code === "Space") && state.mode !== "playing" && state.mode !== "chamber_clear") {
       startGame();
     }
