@@ -7,6 +7,7 @@
   const overlayText = document.getElementById("overlay-text");
   const startBtn = document.getElementById("startBtn");
   const nextBtn = document.getElementById("nextBtn");
+  const muteBtn = document.getElementById("muteBtn");
   const retryBtn = document.getElementById("retryBtn");
   const pointerReadout = document.getElementById("pointer-readout");
 
@@ -23,6 +24,47 @@
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let pointer = { x: null, y: null, inside: false, down: false };
+  let audioCtx = null;
+  let isMuted = false;
+
+  function ensureAudio() {
+    if (isMuted) return null;
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTone(type) {
+    if (isMuted) return;
+    const ac = ensureAudio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const notes =
+      type === "clear"
+        ? [523.25, 659.25, 783.99]
+        : type === "warn"
+        ? [185, 130.81]
+        : [523.25, 783.99];
+
+    notes.forEach((freq, i) => {
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = type === "warn" ? "sawtooth" : "triangle";
+      osc.frequency.setValueAtTime(freq, now + i * 0.06);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.06);
+      gain.gain.exponentialRampToValueAtTime(type === "warn" ? 0.06 : 0.08, now + i * 0.06 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.06 + 0.16);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now + i * 0.06);
+      osc.stop(now + i * 0.06 + 0.18);
+    });
+  }
 
   function toLogicalPoint(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
@@ -54,6 +96,7 @@
       state.ny = cy;
       return true;
     }
+    if (state.blockedFlash <= 0) playTone("warn");
     state.blockedFlash = 0.25;
     return false;
   }
@@ -391,6 +434,7 @@
         state.firstHintDone = true;
         state.score += 100 + Math.max(0, Math.round(contactRadius) - node.deviation) * 2;
         spawnBurst(tx, ty, "#2de2e6", 14);
+        playTone("trace");
         syncHud();
       }
     }
@@ -404,6 +448,7 @@
       state.mode = "chamber_clear";
       clearHeldInput();
       spawnBurst(wx, wy, "#ffb703", 24);
+      playTone("clear");
       overlayTitle.textContent = `Chamber ${state.chamber} Traced!`;
       overlayText.textContent = `Time: ${state.runTime.toFixed(1)}s · Score: ${state.score}. Next chamber activates cycling barriers and resonant crystal shards.`;
       startBtn.textContent = "Replay Chamber 1";
@@ -968,9 +1013,22 @@
     if (document.hidden) clearHeldInput();
   });
 
-  startBtn.addEventListener("click", startGame);
+  startBtn.addEventListener("click", () => {
+    ensureAudio();
+    startGame();
+  });
+  if (muteBtn) {
+    muteBtn.addEventListener("click", () => {
+      isMuted = !isMuted;
+      muteBtn.textContent = isMuted ? "Audio: Off" : "Audio: On";
+      muteBtn.setAttribute("aria-pressed", String(isMuted));
+    });
+  }
   if (nextBtn) {
-    nextBtn.addEventListener("click", advanceChamber);
+    nextBtn.addEventListener("click", () => {
+      ensureAudio();
+      advanceChamber();
+    });
   }
   if (retryBtn) {
     retryBtn.addEventListener("click", startGame);
