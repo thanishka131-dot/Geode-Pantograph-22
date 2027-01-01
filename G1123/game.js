@@ -146,12 +146,14 @@
   const SCALE_X = WALL.w / PAD.w;
   const SCALE_Y = WALL.h / PAD.h;
 
+  const MAX_CHAMBERS = 3;
   const WALL_STYLUS_RADIUS = 10;
   const PHASE_DURATION = 4.2;
 
   function getChamberConstraints(chamberNum) {
     if (chamberNum <= 1) {
       return {
+        label: "Easy",
         barriersEnabled: false,
         shardsEnabled: false,
         phaseDuration: PHASE_DURATION,
@@ -160,13 +162,25 @@
         recoveryWindow: 1.0,
       };
     }
+    if (chamberNum === 2) {
+      return {
+        label: "Medium",
+        barriersEnabled: true,
+        shardsEnabled: true,
+        phaseDuration: 4.0,
+        shardCount: 3,
+        shardSpeed: 74,
+        recoveryWindow: 1.3,
+      };
+    }
     return {
+      label: "Hard",
       barriersEnabled: true,
       shardsEnabled: true,
-      phaseDuration: Math.max(2.8, PHASE_DURATION - (chamberNum - 2) * 0.35),
-      shardCount: Math.min(1 + chamberNum, 6),
-      shardSpeed: 54 + chamberNum * 10,
-      recoveryWindow: 1.3,
+      phaseDuration: 2.5,
+      shardCount: 6,
+      shardSpeed: 108,
+      recoveryWindow: 1.0,
     };
   }
 
@@ -258,11 +272,19 @@
     state.constraints = constraints;
     if (!constraints.barriersEnabled) {
       state.barriers = [];
-    } else {
+    } else if (chamberNum === 2) {
       state.barriers = [
         { x: 0.34, y: 0.08, w: 0.035, h: 0.84, phaseKey: "red" },
         { x: 0.64, y: 0.08, w: 0.035, h: 0.84, phaseKey: "amber" },
         { x: 0.12, y: 0.48, w: 0.76, h: 0.04, phaseKey: "cyan" },
+      ];
+    } else {
+      // Level 3 (Hard): extra cycling barrier + faster phase swaps
+      state.barriers = [
+        { x: 0.28, y: 0.06, w: 0.035, h: 0.88, phaseKey: "red" },
+        { x: 0.50, y: 0.06, w: 0.035, h: 0.88, phaseKey: "amber" },
+        { x: 0.72, y: 0.06, w: 0.035, h: 0.88, phaseKey: "cyan" },
+        { x: 0.08, y: 0.48, w: 0.84, h: 0.04, phaseKey: "red" },
       ];
     }
 
@@ -462,10 +484,18 @@
       clearHeldInput();
       spawnBurst(wx, wy, "#ffb703", 24);
       playTone("clear");
-      overlayTitle.textContent = `Chamber ${state.chamber} Traced!`;
-      overlayText.textContent = `Time: ${state.runTime.toFixed(1)}s · Score: ${state.score}. Next chamber activates cycling barriers and resonant crystal shards.`;
-      startBtn.textContent = "Replay Chamber 1";
-      if (nextBtn) nextBtn.classList.remove("hidden");
+      if (state.chamber >= MAX_CHAMBERS) {
+        overlayTitle.textContent = "All 3 Chambers Cleared!";
+        overlayText.textContent = `Victory! Easy, Medium & Hard complete · Time: ${state.runTime.toFixed(1)}s · Final Score: ${state.score}.`;
+        startBtn.textContent = "Play Again";
+        if (nextBtn) nextBtn.classList.add("hidden");
+      } else {
+        const nextDiff = getChamberConstraints(state.chamber + 1).label;
+        overlayTitle.textContent = `Chamber ${state.chamber} Traced!`;
+        overlayText.textContent = `Time: ${state.runTime.toFixed(1)}s · Score: ${state.score}. Ready for Chamber ${state.chamber + 1} (${nextDiff})?`;
+        startBtn.textContent = "Replay Chamber 1";
+        if (nextBtn) nextBtn.classList.remove("hidden");
+      }
       overlay.classList.add("visible");
       syncHud();
       return;
