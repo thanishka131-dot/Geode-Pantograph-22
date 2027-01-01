@@ -6,6 +6,8 @@
   const overlayTitle = document.getElementById("overlay-title");
   const overlayText = document.getElementById("overlay-text");
   const startBtn = document.getElementById("startBtn");
+  const retryBtn = document.getElementById("retryBtn");
+  const pointerReadout = document.getElementById("pointer-readout");
 
   const hudChamber = document.getElementById("hud-chamber");
   const hudPhase = document.getElementById("hud-phase");
@@ -15,6 +17,59 @@
 
   const W = canvas.width;
   const H = canvas.height;
+  let pointer = { x: null, y: null, inside: false, down: false };
+
+  function toLogicalPoint(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      return { x: 0, y: 0 };
+    }
+    const x = ((clientX - rect.left) / rect.width) * W;
+    const y = ((clientY - rect.top) / rect.height) * H;
+    return {
+      x: Math.max(0, Math.min(W, x)),
+      y: Math.max(0, Math.min(H, y)),
+    };
+  }
+
+  function updatePointerReadout() {
+    if (!pointerReadout) return;
+    if (!pointer.inside || pointer.x === null || pointer.y === null) {
+      pointerReadout.textContent = "Pointer: — , —";
+      return;
+    }
+    pointerReadout.textContent = `Pointer: ${Math.round(pointer.x)}, ${Math.round(pointer.y)}`;
+  }
+
+  function applyPointerToStylus(lx, ly) {
+    if (state.mode !== "playing") return;
+    if (lx < PAD.x - 16 || lx > PAD.x + PAD.w + 16 || ly < PAD.y - 16 || ly > PAD.y + PAD.h + 16) {
+      return;
+    }
+    const nextNx = Math.max(0.04, Math.min(0.96, (lx - PAD.x) / PAD.w));
+    const nextNy = Math.max(0.04, Math.min(0.96, (ly - PAD.y) / PAD.h));
+    if (!isWallBlocked(nextNx, nextNy)) {
+      state.nx = nextNx;
+      state.ny = nextNy;
+    }
+  }
+
+  function isWallBlocked(nx, ny) {
+    const activePhaseKey = PHASES[state.phaseIndex].key;
+    const tryWx = WALL.x + nx * WALL.w;
+    const tryWy = WALL.y + ny * WALL.h;
+    for (const b of state.barriers) {
+      if (b.phaseKey === activePhaseKey) continue;
+      const bx = WALL.x + b.x * WALL.w;
+      const by = WALL.y + b.y * WALL.h;
+      const bw = b.w * WALL.w;
+      const bh = b.h * WALL.h;
+      if (rectContains(bx, by, bw, bh, tryWx, tryWy, 9)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   const PHASES = [
     { key: "red", label: "RED", color: "#ff4d6d", glow: "rgba(255, 77, 109, 0.35)" },
@@ -219,25 +274,7 @@
       const nextNx = Math.max(0.04, Math.min(0.96, state.nx + (dx / len) * speed * dt));
       const nextNy = Math.max(0.04, Math.min(0.96, state.ny + (dy / len) * speed * dt));
 
-      // Check active phase barriers on the giant wall
-      const activePhaseKey = PHASES[state.phaseIndex].key;
-      const tryWx = WALL.x + nextNx * WALL.w;
-      const tryWy = WALL.y + nextNy * WALL.h;
-      let blocked = false;
-
-      for (const b of state.barriers) {
-        if (b.phaseKey === activePhaseKey) continue; // matching phase lets you pass!
-        const bx = WALL.x + b.x * WALL.w;
-        const by = WALL.y + b.y * WALL.h;
-        const bw = b.w * WALL.w;
-        const bh = b.h * WALL.h;
-        if (rectContains(bx, by, bw, bh, tryWx, tryWy, 9)) {
-          blocked = true;
-          break;
-        }
-      }
-
-      if (!blocked) {
+      if (!isWallBlocked(nextNx, nextNy)) {
         state.nx = nextNx;
         state.ny = nextNy;
       }
@@ -663,6 +700,35 @@
   });
 
   startBtn.addEventListener("click", startGame);
+  if (retryBtn) {
+    retryBtn.addEventListener("click", startGame);
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const pt = toLogicalPoint(e.clientX, e.clientY);
+    pointer = { x: pt.x, y: pt.y, inside: true, down: true };
+    updatePointerReadout();
+    applyPointerToStylus(pt.x, pt.y);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const pt = toLogicalPoint(e.clientX, e.clientY);
+    pointer = { ...pointer, x: pt.x, y: pt.y, inside: true };
+    updatePointerReadout();
+    if (pointer.down) {
+      applyPointerToStylus(pt.x, pt.y);
+    }
+  });
+
+  canvas.addEventListener("pointerup", () => {
+    pointer.down = false;
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    pointer.inside = false;
+    pointer.down = false;
+    updatePointerReadout();
+  });
 
   makeChamber(1);
   syncHud();

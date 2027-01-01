@@ -57,8 +57,14 @@
     </main>
 
     <footer class="footer">
-      <span>Move: <kbd>WASD</kbd> / <kbd>Arrows</kbd></span>
-      <span>Match your wall stylus to the active phase &amp; trace all blueprint nodes</span>
+      <div class="instructions">
+        <span>Move: <kbd>WASD</kbd> / <kbd>Arrows</kbd> or drag inside Miniature Blueprint</span>
+        <span class="sep">·</span>
+        <span id="pointer-readout" class="readout">Pointer: — , —</span>
+      </div>
+      <div class="controls">
+        <button id="retryBtn" type="button" class="btn-secondary">Retry</button>
+      </div>
     </footer>
   </div>
 
