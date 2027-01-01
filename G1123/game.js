@@ -6,6 +6,7 @@
   const overlayTitle = document.getElementById("overlay-title");
   const overlayText = document.getElementById("overlay-text");
   const startBtn = document.getElementById("startBtn");
+  const nextBtn = document.getElementById("nextBtn");
   const retryBtn = document.getElementById("retryBtn");
   const pointerReadout = document.getElementById("pointer-readout");
 
@@ -224,7 +225,22 @@
     state.hitFlash = 0;
     state.clearTimer = 0;
     state.runTime = 0;
+    clearHeldInput();
     makeChamber(1);
+    if (nextBtn) nextBtn.classList.add("hidden");
+    startBtn.textContent = "Start Expedition";
+    overlay.classList.remove("visible");
+    syncHud();
+  }
+
+  function advanceChamber() {
+    clearHeldInput();
+    state.chamber += 1;
+    state.mode = "playing";
+    state.hitFlash = 0;
+    state.clearTimer = 0;
+    makeChamber(state.chamber);
+    if (nextBtn) nextBtn.classList.add("hidden");
     overlay.classList.remove("visible");
     syncHud();
   }
@@ -275,15 +291,6 @@
     state.elapsed += dt;
 
     if (state.mode !== "playing") {
-      if (state.mode === "chamber_clear") {
-        state.clearTimer -= dt;
-        if (state.clearTimer <= 0) {
-          state.chamber += 1;
-          state.mode = "playing";
-          makeChamber(state.chamber);
-          syncHud();
-        }
-      }
       updateParticles(dt);
       return;
     }
@@ -355,12 +362,17 @@
       }
     }
 
-    // Chamber cleared?
+    // Chamber cleared? Show explicit Next Chamber button
     if (state.nodes.length > 0 && state.nodes.every((n) => n.traced)) {
       state.score += 250 * state.chamber;
       state.mode = "chamber_clear";
-      state.clearTimer = 1.25;
+      clearHeldInput();
       spawnBurst(wx, wy, "#ffb703", 24);
+      overlayTitle.textContent = `Chamber ${state.chamber} Traced!`;
+      overlayText.textContent = `Time: ${state.runTime.toFixed(1)}s · Score: ${state.score}. Next chamber activates cycling barriers and resonant crystal shards.`;
+      startBtn.textContent = "Replay Chamber 1";
+      if (nextBtn) nextBtn.classList.remove("hidden");
+      overlay.classList.add("visible");
       syncHud();
     }
 
@@ -901,6 +913,9 @@
   });
 
   startBtn.addEventListener("click", startGame);
+  if (nextBtn) {
+    nextBtn.addEventListener("click", advanceChamber);
+  }
   if (retryBtn) {
     retryBtn.addEventListener("click", startGame);
   }

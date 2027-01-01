@@ -193,6 +193,17 @@ body {
 .c-amber { color: var(--amber); font-weight: 600; }
 .c-cyan { color: var(--cyan); font-weight: 600; }
 
+.overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hidden {
+  display: none !important;
+}
+
 #startBtn {
   appearance: none;
   border: none;
