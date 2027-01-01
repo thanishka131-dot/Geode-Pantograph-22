@@ -102,6 +102,17 @@
   const WALL_STYLUS_RADIUS = 10;
   const PHASE_DURATION = 4.2;
 
+  function getChamberConstraints(chamberNum) {
+    if (chamberNum <= 1) {
+      return { barriersEnabled: false, shardsEnabled: false, phaseDuration: PHASE_DURATION };
+    }
+    return {
+      barriersEnabled: true,
+      shardsEnabled: true,
+      phaseDuration: Math.max(2.8, PHASE_DURATION - (chamberNum - 2) * 0.35),
+    };
+  }
+
   const keys = new Set();
 
   // Decorative background quartz facets
@@ -184,17 +195,22 @@
       };
     });
 
-    // Keep later hazards (barriers & resonant shards) inactive in Chamber 1
-    if (chamberNum === 1) {
+    // Keep later hazards (barriers & resonant shards) governed by chamber constraints
+    const constraints = getChamberConstraints(chamberNum);
+    state.constraints = constraints;
+    if (!constraints.barriersEnabled) {
       state.barriers = [];
-      state.shards = [];
     } else {
       state.barriers = [
         { x: 0.34, y: 0.08, w: 0.035, h: 0.84, phaseKey: "red" },
         { x: 0.64, y: 0.08, w: 0.035, h: 0.84, phaseKey: "amber" },
         { x: 0.12, y: 0.48, w: 0.76, h: 0.04, phaseKey: "cyan" },
       ];
+    }
 
+    if (!constraints.shardsEnabled) {
+      state.shards = [];
+    } else {
       const shardCount = Math.min(1 + chamberNum, 6);
       state.shards = Array.from({ length: shardCount }, (_, i) => ({
         x: WALL.x + 80 + ((i * 117) % (WALL.w - 160)),
@@ -299,9 +315,10 @@
     state.runTime += dt;
     if (hudTime) hudTime.textContent = `${state.runTime.toFixed(1)}s`;
 
+    const activePhaseDuration = state.constraints ? state.constraints.phaseDuration : PHASE_DURATION;
     state.phaseTimer += dt;
-    if (state.phaseTimer >= PHASE_DURATION) {
-      state.phaseTimer -= PHASE_DURATION;
+    if (state.phaseTimer >= activePhaseDuration) {
+      state.phaseTimer -= activePhaseDuration;
       state.phaseIndex = (state.phaseIndex + 1) % PHASES.length;
       syncHud();
     }
