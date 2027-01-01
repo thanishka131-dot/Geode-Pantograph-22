@@ -7,6 +7,7 @@
   const overlayText = document.getElementById("overlay-text");
   const startBtn = document.getElementById("startBtn");
   const nextBtn = document.getElementById("nextBtn");
+  const menuBtn = document.getElementById("menuBtn");
   const muteBtn = document.getElementById("muteBtn");
   const retryBtn = document.getElementById("retryBtn");
   const levelBtns = Array.from(document.querySelectorAll(".level-btn"));
@@ -312,6 +313,17 @@
     state.trail = [];
     state.lastDeviation = null;
     state.firstHintDone = false;
+  }
+
+  function openMenu() {
+    clearHeldInput();
+    state.mode = "menu";
+    overlayTitle.textContent = "Levels Menu";
+    overlayText.textContent = `Chamber ${state.chamber} active · Finish each chamber to unlock the next level.`;
+    startBtn.textContent = "Start Expedition";
+    if (nextBtn) nextBtn.classList.add("hidden");
+    syncLevelButtons();
+    overlay.classList.add("visible");
   }
 
   function startGame() {
@@ -1092,6 +1104,9 @@
     ensureAudio();
     startGame();
   });
+  if (menuBtn) {
+    menuBtn.addEventListener("click", openMenu);
+  }
   if (muteBtn) {
     muteBtn.addEventListener("click", () => {
       isMuted = !isMuted;
