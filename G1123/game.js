@@ -19,6 +19,9 @@
 
   const W = canvas.width;
   const H = canvas.height;
+  const prefersReducedMotion =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let pointer = { x: null, y: null, inside: false, down: false };
 
   function toLogicalPoint(clientX, clientY) {
@@ -51,6 +54,7 @@
       state.ny = cy;
       return true;
     }
+    state.blockedFlash = 0.25;
     return false;
   }
 
@@ -143,6 +147,7 @@
     phaseTimer: 0,
     invulnTimer: 0,
     hitFlash: 0,
+    blockedFlash: 0,
     clearTimer: 0,
     elapsed: 0,
     runTime: 0,
@@ -285,6 +290,7 @@
   }
 
   function spawnBurst(x, y, color, count = 12) {
+    if (prefersReducedMotion) return;
     for (let i = 0; i < count; i++) {
       const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
       const spd = 45 + Math.random() * 120;
@@ -334,6 +340,7 @@
 
     if (state.invulnTimer > 0) state.invulnTimer -= dt;
     if (state.hitFlash > 0) state.hitFlash -= dt;
+    if (state.blockedFlash > 0) state.blockedFlash -= dt;
 
     // Input movement in miniature blueprint space
     let dx = 0;
@@ -799,17 +806,22 @@
     ctx.arc(px, py, 7, 0, Math.PI * 2);
     ctx.fill();
 
-    // Giant wall stylus
+    // Giant wall stylus (distinct invalid-action cue when blocked by barrier)
     const activePhase = PHASES[state.phaseIndex];
-    const blink = state.invulnTimer > 0 && Math.floor(state.elapsed * 16) % 2 === 0;
+    const blink =
+      !prefersReducedMotion &&
+      state.invulnTimer > 0 &&
+      Math.floor(state.elapsed * 16) % 2 === 0;
     if (!blink) {
-      ctx.fillStyle = "#eef1ff";
-      ctx.strokeStyle = activePhase.color;
-      ctx.lineWidth = 3;
-      ctx.shadowColor = activePhase.color;
-      ctx.shadowBlur = 12;
+      const isBlocked = state.blockedFlash > 0;
+      const ringColor = isBlocked ? "#ff4d6d" : activePhase.color;
+      ctx.fillStyle = isBlocked ? "#ffd6de" : "#eef1ff";
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = isBlocked ? 4 : 3;
+      ctx.shadowColor = ringColor;
+      ctx.shadowBlur = isBlocked ? 18 : 12;
       ctx.beginPath();
-      ctx.arc(wx, wy, 10, 0, Math.PI * 2);
+      ctx.arc(wx, wy, WALL_STYLUS_RADIUS, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
