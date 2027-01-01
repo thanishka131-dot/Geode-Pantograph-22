@@ -306,6 +306,19 @@
     syncHud();
   }
 
+  function retryCurrentChamber() {
+    clearHeldInput();
+    state.mode = "playing";
+    state.integrity = 3;
+    state.hitFlash = 0;
+    state.blockedFlash = 0;
+    state.clearTimer = 0;
+    makeChamber(state.chamber);
+    if (nextBtn) nextBtn.classList.add("hidden");
+    overlay.classList.remove("visible");
+    syncHud();
+  }
+
   function advanceChamber() {
     clearHeldInput();
     state.chamber += 1;
@@ -996,7 +1009,7 @@
     }
     keys.add(e.code);
     if (e.code === "KeyR") {
-      startGame();
+      retryCurrentChamber();
       return;
     }
     if ((e.code === "Enter" || e.code === "Space") && state.mode !== "playing" && state.mode !== "chamber_clear") {
@@ -1031,7 +1044,7 @@
     });
   }
   if (retryBtn) {
-    retryBtn.addEventListener("click", startGame);
+    retryBtn.addEventListener("click", retryCurrentChamber);
   }
 
   canvas.addEventListener("pointerdown", (e) => {
