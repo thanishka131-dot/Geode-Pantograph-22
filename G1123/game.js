@@ -120,12 +120,11 @@
   function makeChamber(chamberNum) {
     const patternIndex = (chamberNum - 1) % 3;
     let pts;
-    if (patternIndex === 0) {
+    if (chamberNum === 1) {
+      // Introductory two-node pantograph layout with no active shards or blocking barriers
       pts = [
-        [0.2, 0.75],
-        [0.5, 0.2],
-        [0.8, 0.75],
-        [0.5, 0.52],
+        [0.32, 0.5],
+        [0.72, 0.5],
       ];
     } else if (patternIndex === 1) {
       pts = [
@@ -135,7 +134,7 @@
         [0.2, 0.78],
         [0.5, 0.5],
       ];
-    } else {
+    } else if (patternIndex === 2) {
       pts = [
         [0.16, 0.5],
         [0.38, 0.18],
@@ -143,6 +142,13 @@
         [0.84, 0.5],
         [0.62, 0.8],
         [0.34, 0.74],
+      ];
+    } else {
+      pts = [
+        [0.2, 0.75],
+        [0.5, 0.2],
+        [0.8, 0.75],
+        [0.5, 0.52],
       ];
     }
 
@@ -153,23 +159,27 @@
       phaseKey: PHASES[i % PHASES.length].key,
     }));
 
-    // Color-coded phase barriers across the giant wall
-    state.barriers = [
-      { x: 0.34, y: 0.08, w: 0.035, h: 0.84, phaseKey: "red" },
-      { x: 0.64, y: 0.08, w: 0.035, h: 0.84, phaseKey: "amber" },
-      { x: 0.12, y: 0.48, w: 0.76, h: 0.04, phaseKey: "cyan" },
-    ];
+    // Keep later hazards (barriers & resonant shards) inactive in Chamber 1
+    if (chamberNum === 1) {
+      state.barriers = [];
+      state.shards = [];
+    } else {
+      state.barriers = [
+        { x: 0.34, y: 0.08, w: 0.035, h: 0.84, phaseKey: "red" },
+        { x: 0.64, y: 0.08, w: 0.035, h: 0.84, phaseKey: "amber" },
+        { x: 0.12, y: 0.48, w: 0.76, h: 0.04, phaseKey: "cyan" },
+      ];
 
-    // Resonant crystal shards
-    const shardCount = Math.min(2 + chamberNum, 6);
-    state.shards = Array.from({ length: shardCount }, (_, i) => ({
-      x: WALL.x + 80 + ((i * 117) % (WALL.w - 160)),
-      y: WALL.y + 60 + ((i * 93) % (WALL.h - 120)),
-      vx: (i % 2 === 0 ? 1 : -1) * (58 + chamberNum * 12),
-      vy: (i % 3 === 0 ? 1 : -1) * (46 + chamberNum * 9),
-      r: 12,
-      spin: i * 1.1,
-    }));
+      const shardCount = Math.min(1 + chamberNum, 6);
+      state.shards = Array.from({ length: shardCount }, (_, i) => ({
+        x: WALL.x + 80 + ((i * 117) % (WALL.w - 160)),
+        y: WALL.y + 60 + ((i * 93) % (WALL.h - 120)),
+        vx: (i % 2 === 0 ? 1 : -1) * (58 + chamberNum * 12),
+        vy: (i % 3 === 0 ? 1 : -1) * (46 + chamberNum * 9),
+        r: 12,
+        spin: i * 1.1,
+      }));
+    }
 
     state.nx = 0.15;
     state.ny = 0.5;
@@ -177,6 +187,7 @@
     state.phaseTimer = 0;
     state.invulnTimer = 1.0;
     state.particles = [];
+    state.firstHintDone = false;
   }
 
   function startGame() {
@@ -289,6 +300,7 @@
       const ty = WALL.y + node.v * WALL.h;
       if (Math.hypot(wx - tx, wy - ty) < 24) {
         node.traced = true;
+        state.firstHintDone = true;
         state.score += 100;
         spawnBurst(tx, ty, "#2de2e6", 14);
         syncHud();
@@ -349,11 +361,22 @@
     ctx.clearRect(0, 0, W, H);
 
     const grad = ctx.createRadialGradient(W * 0.62, H * 0.45, 40, W * 0.5, H * 0.5, W * 0.72);
-    grad.addColorStop(0, "#1c1338");
-    grad.addColorStop(0.55, "#110c24");
-    grad.addColorStop(1, "#080612");
+    grad.addColorStop(0, "#191130");
+    grad.addColorStop(0.55, "#0f0a20");
+    grad.addColorStop(1, "#07050f");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
+
+    // Subtle concentric geode strata bands (low contrast background)
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      ctx.strokeStyle = `rgba(116, 92, 180, ${0.045 - i * 0.008})`;
+      ctx.lineWidth = 18 - i * 3;
+      ctx.beginPath();
+      ctx.ellipse(W * 0.52, H * 0.5, 430 + i * 52, 235 + i * 30, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     // Quartz facets
     for (const f of facets) {
@@ -664,6 +687,38 @@
     ctx.restore();
   }
 
+  function drawFirstHint() {
+    if (state.mode !== "playing" || state.chamber !== 1 || state.firstHintDone) return;
+    const first = state.nodes.find((n) => !n.traced);
+    if (!first) return;
+
+    const tx = WALL.x + first.u * WALL.w;
+    const ty = WALL.y + first.v * WALL.h;
+    const label = "Move stylus to trace first node";
+
+    ctx.save();
+    ctx.font = "600 12px Segoe UI, sans-serif";
+    const textW = ctx.measureText(label).width;
+    const boxW = textW + 22;
+    const boxH = 28;
+    const bx = Math.max(WALL.x + 12, Math.min(WALL.x + WALL.w - boxW - 12, tx - boxW / 2));
+    const by = ty - 48;
+
+    ctx.fillStyle = "rgba(18, 13, 36, 0.92)";
+    ctx.strokeStyle = "#f3ce85";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f3ce85";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, bx + boxW / 2, by + boxH / 2);
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawPadAndWall();
@@ -672,6 +727,7 @@
     drawShards();
     drawPantograph();
     drawParticles();
+    drawFirstHint();
     drawPhaseBar();
     drawChamberClearBanner();
   }
