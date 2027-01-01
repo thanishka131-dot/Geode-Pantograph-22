@@ -12,6 +12,7 @@
   const hudChamber = document.getElementById("hud-chamber");
   const hudPhase = document.getElementById("hud-phase");
   const hudTrace = document.getElementById("hud-trace");
+  const hudTime = document.getElementById("hud-time");
   const hudIntegrity = document.getElementById("hud-integrity");
   const hudScore = document.getElementById("hud-score");
 
@@ -122,6 +123,7 @@
     hitFlash: 0,
     clearTimer: 0,
     elapsed: 0,
+    runTime: 0,
     // Player stylus in normalized [0..1] blueprint space
     nx: 0.18,
     ny: 0.5,
@@ -221,6 +223,7 @@
     state.integrity = 3;
     state.hitFlash = 0;
     state.clearTimer = 0;
+    state.runTime = 0;
     makeChamber(1);
     overlay.classList.remove("visible");
     syncHud();
@@ -229,12 +232,13 @@
   function syncHud() {
     const phase = PHASES[state.phaseIndex];
     const tracedCount = state.nodes.filter((n) => n.traced).length;
-    const pct = state.nodes.length ? Math.round((tracedCount / state.nodes.length) * 100) : 0;
+    const total = state.nodes.length;
 
     hudChamber.textContent = String(state.chamber);
     hudPhase.textContent = phase.label;
     hudPhase.className = `value phase-pill phase-${phase.key}`;
-    hudTrace.textContent = `${pct}%`;
+    hudTrace.textContent = `${tracedCount}/${total}`;
+    if (hudTime) hudTime.textContent = `${state.runTime.toFixed(1)}s`;
     hudIntegrity.textContent = String(state.integrity);
     hudScore.textContent = String(state.score);
   }
@@ -284,7 +288,10 @@
       return;
     }
 
-    // Phase cycle
+    // Phase cycle & frozen-on-completion elapsed run timer
+    state.runTime += dt;
+    if (hudTime) hudTime.textContent = `${state.runTime.toFixed(1)}s`;
+
     state.phaseTimer += dt;
     if (state.phaseTimer >= PHASE_DURATION) {
       state.phaseTimer -= PHASE_DURATION;
