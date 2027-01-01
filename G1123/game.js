@@ -152,12 +152,20 @@
       ];
     }
 
-    state.nodes = pts.map(([u, v], i) => ({
-      u,
-      v,
-      traced: false,
-      phaseKey: PHASES[i % PHASES.length].key,
-    }));
+    state.nodes = pts.map(([u, v], i) => {
+      const reset = { u, v, state: "idle", traced: false };
+      return {
+        id: `node-${chamberNum}-${i + 1}`,
+        u,
+        v,
+        shape: "circle",
+        radius: 12,
+        state: i === 0 ? "selected" : "idle",
+        traced: false,
+        phaseKey: PHASES[i % PHASES.length].key,
+        reset,
+      };
+    });
 
     // Keep later hazards (barriers & resonant shards) inactive in Chamber 1
     if (chamberNum === 1) {
@@ -293,13 +301,21 @@
 
     const { wx, wy } = getStylusPositions();
 
-    // Check node tracing
+    // Check node selection & tracing
+    const nextTarget = state.nodes.find((n) => !n.traced) || null;
     for (const node of state.nodes) {
-      if (node.traced) continue;
+      if (node.traced) {
+        node.state = "completed";
+        continue;
+      }
       const tx = WALL.x + node.u * WALL.w;
       const ty = WALL.y + node.v * WALL.h;
-      if (Math.hypot(wx - tx, wy - ty) < 24) {
+      const dist = Math.hypot(wx - tx, wy - ty);
+      node.state = node === nextTarget || dist < 48 ? "selected" : "idle";
+
+      if (dist < 24) {
         node.traced = true;
+        node.state = "completed";
         state.firstHintDone = true;
         state.score += 100;
         spawnBurst(tx, ty, "#2de2e6", 14);
@@ -522,26 +538,75 @@
       const wx = WALL.x + n.u * WALL.w;
       const wy = WALL.y + n.v * WALL.h;
 
-      // Miniature dot
-      ctx.fillStyle = n.traced ? "#2de2e6" : "#e0b36b";
-      ctx.beginPath();
-      ctx.arc(px, py, 5, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Giant wall node
-      ctx.save();
-      if (!n.traced) {
-        const pulse = 1 + Math.sin(state.elapsed * 5) * 0.14;
-        ctx.strokeStyle = "rgba(224, 179, 107, 0.65)";
+      // Miniature blueprint node (distinct idle / selected / completed)
+      if (n.state === "completed") {
+        ctx.fillStyle = "#2de2e6";
+        ctx.beginPath();
+        ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (n.state === "selected") {
+        ctx.strokeStyle = "#f3ce85";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(wx, wy, 18 * pulse, 0, Math.PI * 2);
+        ctx.arc(px, py, 8, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.fillStyle = "#eef1ff";
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "rgba(224, 179, 107, 0.55)";
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.fillStyle = n.traced ? "#2de2e6" : "#e0b36b";
-      ctx.beginPath();
-      ctx.arc(wx, wy, n.traced ? 9 : 11, 0, Math.PI * 2);
-      ctx.fill();
+
+      // Giant wall node (distinct idle / selected / completed)
+      ctx.save();
+      if (n.state === "completed") {
+        ctx.fillStyle = "#2de2e6";
+        ctx.shadowColor = "rgba(45, 226, 230, 0.7)";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(wx, wy - 12);
+        ctx.lineTo(wx + 12, wy);
+        ctx.lineTo(wx, wy + 12);
+        ctx.lineTo(wx - 12, wy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#082024";
+        ctx.beginPath();
+        ctx.arc(wx, wy, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (n.state === "selected") {
+        const pulse = 1 + Math.sin(state.elapsed * 6) * 0.16;
+        ctx.strokeStyle = "#f3ce85";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(wx, wy, 20 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#f3ce85";
+        ctx.beginPath();
+        ctx.arc(wx, wy, n.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#eef1ff";
+        ctx.beginPath();
+        ctx.arc(wx, wy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = "rgba(224, 179, 107, 0.5)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(wx, wy, 15, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(224, 179, 107, 0.55)";
+        ctx.beginPath();
+        ctx.arc(wx, wy, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
