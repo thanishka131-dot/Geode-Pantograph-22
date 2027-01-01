@@ -208,6 +208,8 @@
     state.phaseTimer = 0;
     state.invulnTimer = 1.0;
     state.particles = [];
+    state.trail = [];
+    state.lastDeviation = null;
     state.firstHintDone = false;
   }
 
@@ -311,7 +313,16 @@
 
     const { wx, wy } = getStylusPositions();
 
-    // Check node selection & tracing
+    // Record scaled pantograph trail
+    if (state.trail) {
+      const last = state.trail[state.trail.length - 1];
+      if (!last || Math.hypot(wx - last.wx, wy - last.wy) > 6) {
+        state.trail.push({ nx: state.nx, ny: state.ny, wx, wy });
+        if (state.trail.length > 90) state.trail.shift();
+      }
+    }
+
+    // Check node selection & tracing (measure deviation at wall checkpoint)
     const nextTarget = state.nodes.find((n) => !n.traced) || null;
     for (const node of state.nodes) {
       if (node.traced) {
@@ -326,8 +337,10 @@
       if (dist < 24) {
         node.traced = true;
         node.state = "completed";
+        node.deviation = Math.round(dist);
+        state.lastDeviation = node.deviation;
         state.firstHintDone = true;
-        state.score += 100;
+        state.score += 100 + Math.max(0, 24 - node.deviation) * 2;
         spawnBurst(tx, ty, "#2de2e6", 14);
         syncHud();
       }
@@ -794,10 +807,49 @@
     ctx.restore();
   }
 
+  function drawTrail() {
+    if (!state.trail || state.trail.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = "rgba(45, 226, 230, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Miniature pad trail
+    ctx.beginPath();
+    state.trail.forEach((p, i) => {
+      const x = PAD.x + p.nx * PAD.w;
+      const y = PAD.y + p.ny * PAD.h;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Scaled giant wall trail
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    state.trail.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.wx, p.wy);
+      else ctx.lineTo(p.wx, p.wy);
+    });
+    ctx.stroke();
+    ctx.restore();
+
+    if (state.lastDeviation !== null) {
+      ctx.save();
+      ctx.fillStyle = "#2de2e6";
+      ctx.font = "600 11px Segoe UI, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`LAST CHECKPOINT Δ ${state.lastDeviation}px`, WALL.x + WALL.w, WALL.y - 10);
+      ctx.restore();
+    }
+  }
+
   function render() {
     drawBackground();
     drawPadAndWall();
     drawBarriers();
+    drawTrail();
     drawBlueprintNodes();
     drawShards();
     drawPantograph();
