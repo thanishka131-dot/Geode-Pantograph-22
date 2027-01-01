@@ -544,7 +544,10 @@
 
   function drawPhaseBar() {
     const phase = PHASES[state.phaseIndex];
-    const progress = 1 - Math.min(1, state.phaseTimer / PHASE_DURATION);
+    const nextPhase = PHASES[(state.phaseIndex + 1) % PHASES.length];
+    const duration = state.constraints ? state.constraints.phaseDuration : PHASE_DURATION;
+    const progress = 1 - Math.min(1, state.phaseTimer / duration);
+    const isWarning = progress < 0.25;
     const x = WALL.x;
     const y = WALL.y + WALL.h + 16;
     const w = WALL.w;
@@ -555,14 +558,22 @@
     ctx.roundRect(x, y, w, h, 5);
     ctx.fill();
 
+    ctx.save();
+    if (isWarning && Math.floor(state.elapsed * 12) % 2 === 0) {
+      ctx.globalAlpha = 0.55;
+    }
     ctx.fillStyle = phase.color;
     ctx.beginPath();
     ctx.roundRect(x, y, w * progress, h, 5);
     ctx.fill();
+    ctx.restore();
 
-    ctx.fillStyle = "#9da3c7";
+    ctx.fillStyle = isWarning ? nextPhase.color : "#9da3c7";
     ctx.font = "600 11px Segoe UI, sans-serif";
-    ctx.fillText(`ACTIVE PHASE: ${phase.label} — matching barriers open`, x, y + 26);
+    const statusText = isWarning
+      ? `WARNING: switching to ${nextPhase.label}`
+      : `ACTIVE PHASE: ${phase.label} — matching barriers open`;
+    ctx.fillText(statusText, x, y + 26);
   }
 
   function drawBlueprintNodes() {
